@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>6畳1K 3Dルームレイアウトシミュレーター（正確な間取り版）</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #111827;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.5); border-radius: 9999px; }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- 3Dキャンバスコンテナ -->
+    <div id="canvas-container"></div>
+
+    <!-- 左上：コントロールパネル（折りたたみ可能） -->
+    <div id="control-panel" class="fixed top-4 left-4 z-20 w-80 max-w-[calc(100vw-2rem)] bg-white/90 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/80 transition-all duration-300 overflow-hidden">
+        <!-- ヘッダー -->
+        <div class="flex items-center justify-between px-4 py-3 bg-slate-900 text-white cursor-pointer" onclick="togglePanel()">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                <h1 class="text-sm font-bold tracking-wide">6畳1K 3Dシミュレーター</h1>
+            </div>
+            <button id="toggle-icon" class="text-slate-300 hover:text-white text-xs px-2 py-0.5 rounded bg-slate-800">
+                閉じる
+            </button>
+        </div>
+
+        <!-- パネル本体 -->
+        <div id="panel-body" class="p-4 space-y-4 max-h-[calc(100vh-6rem)] overflow-y-auto text-xs">
+            
+            <!-- 1. レイアウト案切替 -->
+            <div>
+                <label class="block font-bold text-slate-600 mb-1.5">レイアウト案（アニメーション移動）</label>
+                <div class="grid grid-cols-1 gap-1.5">
+                    <button onclick="setLayout('A')" id="btn-layout-A" class="layout-btn text-left px-3 py-2 rounded-xl border font-semibold transition-all bg-indigo-600 text-white border-indigo-600 shadow-sm">
+                        案A：北壁ベッド横置き＋出窓デスク（推奨）
+                    </button>
+                    <button onclick="setLayout('B')" id="btn-layout-B" class="layout-btn text-left px-3 py-2 rounded-xl border font-semibold transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-50">
+                        案B：北壁デスク＋左壁ベッド縦置き
+                    </button>
+                    <button onclick="setLayout('C')" id="btn-layout-C" class="layout-btn text-left px-3 py-2 rounded-xl border font-semibold transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-50">
+                        案C：北壁デスク＋南壁ベッド横置き
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 視点プリセット -->
+            <div>
+                <label class="block font-bold text-slate-600 mb-1.5">視点プリセット</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="setCameraPreset('overview')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">全体俯瞰</button>
+                    <button onclick="setCameraPreset('top')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">真上（間取り図）</button>
+                    <button onclick="setCameraPreset('entrance')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">出入口視点</button>
+                    <button onclick="setCameraPreset('balcony')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">バルコニー視点</button>
+                </div>
+            </div>
+
+            <!-- 3. 照明モード -->
+            <div>
+                <label class="block font-bold text-slate-600 mb-1.5">照明モード</label>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button onclick="setLighting('day')" id="btn-light-day" class="light-btn px-2 py-1.5 rounded-lg border font-medium bg-amber-500 text-white border-amber-500">昼・自然光</button>
+                    <button onclick="setLighting('night')" id="btn-light-night" class="light-btn px-2 py-1.5 rounded-lg border font-medium bg-white text-slate-700 border-slate-200">夜・全灯</button>
+                    <button onclick="setLighting('cafe')" id="btn-light-cafe" class="light-btn px-2 py-1.5 rounded-lg border font-medium bg-white text-slate-700 border-slate-200">夜・間接</button>
+                </div>
+            </div>
+
+            <!-- 4. カーテン色切替 -->
+            <div>
+                <label class="block font-bold text-slate-600 mb-1.5">カーテンカラー</label>
+                <div class="flex gap-2">
+                    <button onclick="setCurtainColor(0xc8bfb0)" class="flex-1 py-1.5 rounded-lg border border-slate-300 bg-[#c8bfb0] text-slate-800 font-semibold shadow-sm hover:opacity-90">グレージュ</button>
+                    <button onclick="setCurtainColor(0x2b4c7e)" class="flex-1 py-1.5 rounded-lg border border-slate-300 bg-[#2b4c7e] text-white font-semibold shadow-sm hover:opacity-90">ブルー</button>
+                    <button onclick="setCurtainColor(0x4a3525)" class="flex-1 py-1.5 rounded-lg border border-slate-300 bg-[#4a3525] text-white font-semibold shadow-sm hover:opacity-90">ブラウン</button>
+                </div>
+            </div>
+
+            <!-- 5. トグルスイッチ（映画鑑賞・ガイド） -->
+            <div class="space-y-2 pt-1 border-t border-slate-200">
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="font-semibold text-slate-700">🎬 映画鑑賞モード（モニター回転）</span>
+                    <input type="checkbox" id="toggle-movie" onchange="toggleMovieMode(this.checked)" class="w-4 h-4 accent-indigo-600 rounded">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="font-semibold text-slate-700">📐 動線・開閉スペースガイド表示</span>
+                    <input type="checkbox" id="toggle-guides" checked onchange="toggleGuides(this.checked)" class="w-4 h-4 accent-emerald-600 rounded">
+                </label>
+            </div>
+
+            <!-- 操作ヒント -->
+            <div class="text-[11px] text-slate-500 bg-slate-100/80 p-2.5 rounded-xl leading-relaxed">
+                <strong>操作：</strong>左ドラッグで回転 / ホイールでズーム / 右ドラッグで移動。<br>
+                手前の壁はカメラ角度に応じて自動で透過されます。
+            </div>
+        </div>
+    </div>
+
+    <!-- 右下：選択中の案の解説カード -->
+    <div id="info-card" class="fixed bottom-4 right-4 z-20 w-80 max-w-[calc(100vw-2rem)] bg-white/90 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-4 text-xs">
+        <div class="flex items-center justify-between mb-1.5">
+            <span id="info-badge" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold text-[10px]">イチオシ案</span>
+            <span class="text-[10px] text-slate-400 font-mono">260cm × 350cm (6帖)</span>
+        </div>
+        <h2 id="info-title" class="text-sm font-bold text-slate-800 mb-1">案A：北壁ベッド横置き＋出窓デスク</h2>
+        <p id="info-desc" class="text-slate-600 leading-relaxed">
+            窓のない北壁にベッドを横置き（左寄せ）することで、右壁のクローゼット開閉スペース（幅70cm）を完全に確保。左壁の出窓下にデスクを配置し、採光と開放感を両立しています。
+        </p>
+    </div>
+
+    <!-- 方角コンパス表示（右上） -->
+    <div class="fixed top-4 right-4 z-20 bg-slate-900/80 backdrop-blur-md text-white px-3 py-2 rounded-xl text-[11px] font-mono shadow-lg border border-slate-700 flex items-center gap-2">
+        <span class="text-rose-400 font-bold">↑ 北 (フラット壁)</span>
+        <span class="text-slate-400">|</span>
+        <span class="text-sky-300">↓ 南 (バルコニー)</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // グローバル変数と定数（単位：cm）
+        // ==========================================
+        let scene, camera, renderer, controls;
+        const ROOM_W = 260; // X: -130(西) 〜 +130(東)
+        const ROOM_D = 350; // Z: -175(北) 〜 +175(南)
+        const ROOM_H = 240; // Y: 0(床) 〜 240(天井)
+
+        // 壁グループ（自動透過用）
+        const walls = { north: null, south: null, west: null, east: null };
+        // 家具オブジェクトとアニメーションターゲット
+        const furniture = {};
+        const targetTransforms = {};
+        // 照明・マテリアル参照
+        let ambientLight, sunLight, ceilingLight, deskLampLight, monitorScreenMat;
+        let curtainMaterials = [];
+        let guideGroup;
+        let movableMonitorPivot;
+        let currentLayout = 'A';
+        let isMovieMode = false;
+
+        // ==========================================
+        // 3つのレイアウト案データ（正しい間取り準拠）
+        // ==========================================
+        const LAYOUTS = {
+            A: {
+                badge: 'イチオシ案',
+                title: '案A：北壁ベッド横置き＋出窓デスク',
+                desc: '窓のない北壁にベッドを横置き（左寄せ）し、右壁のクローゼット開閉スペース（幅70cm）を完全に確保。左壁の出窓下にデスクを配置し、出入口動線と採光を両立しています。',
+                items: {
+                    bed:        { x: -35, z: -125, rotY: Math.PI / 2 }, // 横向き（幅190×奥行100）北壁左寄せ
+                    desk:       { x: -95, z: 15,   rotY: Math.PI / 2 }, // 左壁（出窓下）向き
+                    chair:      { x: -30, z: 15,   rotY: -Math.PI / 2 },
+                    hanger:     { x: 112, z: 95,   rotY: -Math.PI / 2 }, // 右壁・南側（浴室壁）
+                    sRack:      { x: -115, z: 120, rotY: Math.PI / 2 },  // 左壁・南寄り
+                    colorBox:   { x: 115, z: 150,  rotY: -Math.PI / 2 }, // 右壁・南端
+                    rug:        { x: 10,  z: 45,   rotY: 0 }
+                },
+                movieRotY: 0.75 // ベッド（北側）方向へ回転
+            },
+            B: {
+                badge: 'ワーク重視',
+                title: '案B：北壁デスク＋左壁ベッド縦置き',
+                desc: 'フラットな北壁にデスクを配置して作業集中ゾーンを構築。ベッドは左壁の南寄り（出窓〜バルコニー側）に縦置きし、右壁の収納と出入口前を広々と空けています。',
+                items: {
+                    bed:        { x: -80, z: 65,   rotY: 0 },           // 縦向き（幅100×奥行190）左壁南寄り
+                    desk:       { x: -55, z: -140, rotY: 0 },           // 北壁向き（左寄せ）
+                    chair:      { x: -55, z: -75,  rotY: Math.PI },
+                    hanger:     { x: 112, z: 90,   rotY: -Math.PI / 2 }, // 右壁・南側
+                    sRack:      { x: 115, z: 150,  rotY: -Math.PI / 2 }, // 右壁・南端（横幅調整配置）
+                    colorBox:   { x: -115, z: -65, rotY: Math.PI / 2 },  // 左壁・北寄り
+                    rug:        { x: 25,  z: 20,   rotY: 0 }
+                },
+                movieRotY: 0.65 // ベッド（南西側）方向へ回転
+            },
+            C: {
+                badge: '完全ゾーニング',
+                title: '案C：北壁デスク＋南壁ベッド横置き',
+                desc: '北壁をワークスペース、南側（バルコニー前）にベッドを横置きしてくつろぎ空間を完全分離。ベッド右側に70cmのバルコニー通路を確保し、部屋中央が最も広く使えます。',
+                items: {
+                    bed:        { x: -35, z: 125,  rotY: Math.PI / 2 }, // 横向き・南壁左寄せ（右側70cm通路）
+                    desk:       { x: -55, z: -140, rotY: 0 },           // 北壁向き（左寄せ）
+                    chair:      { x: -55, z: -75,  rotY: Math.PI },
+                    hanger:     { x: -112, z: -55, rotY: Math.PI / 2 }, // 左壁・出窓北側
+                    sRack:      { x: 115, z: 95,   rotY: -Math.PI / 2 }, // 右壁・南側
+                    colorBox:   { x: -115, z: 25,  rotY: Math.PI / 2 },  // 左壁・出窓下
+                    rug:        { x: 10,  z: 0,    rotY: 0 }
+                },
+                movieRotY: 0.9 // 南側ベッド方向へ大きく回転
+            }
+        };
+
+        // ==========================================
+        // 初期化処理
+        // ==========================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // シーン
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1e293b);
+
+            // カメラ
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 10, 3000);
+            camera.position.set(280, 320, 380);
+
+            // レンダラー
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.02;
+            controls.minDistance = 120;
+            controls.maxDistance = 900;
+            controls.target.set(0, 40, 0);
+
+            // 照明構築
+            setupLights();
+            // 部屋構造（正確な間取り）構築
+            buildRoomStructure();
+            // 家具構築
+            buildFurniture();
+            // ガイド（動線・クローゼット開閉スペース）構築
+            buildGuides();
+
+            // 初期レイアウト適用（即時配置）
+            applyLayoutImmediate('A');
+
+            // リサイズ対応
+            window.addEventListener('resize', onWindowResize);
+
+            // アニメーションループ開始
+            animate();
+        }
+
+        // ==========================================
+        // 照明セットアップ
+        // ==========================================
+        function setupLights() {
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+            scene.add(ambientLight);
+
+            // 南（バルコニー）＆西（出窓）からの自然光
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
+            sunLight.position.set(-180, 300, 350);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 50;
+            sunLight.shadow.camera.far = 1000;
+            const d = 280;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+
+            // シーリングライト（中央天井）
+            ceilingLight = new THREE.PointLight(0xfff7ed, 0.3, 600);
+            ceilingLight.position.set(0, ROOM_H - 15, 0);
+            scene.add(ceilingLight);
+
+            // 間接照明（デスク・カフェ風用）
+            deskLampLight = new THREE.PointLight(0xffb74d, 0, 300);
+            deskLampLight.position.set(-90, 110, 15);
+            scene.add(deskLampLight);
+        }
+
+        // ==========================================
+        // 部屋構造の構築（画像の間取りに完全準拠）
+        // ==========================================
+        function buildRoomStructure() {
+            const wallMat = () => new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9, transparent: true, opacity: 1 });
+            const woodFrameMat = new THREE.MeshStandardMaterial({ color: 0x4a2518, roughness: 0.6 }); // 濃い赤茶色（ダークマホガニー）
+            const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.3, roughness: 0.1 });
+            const curtainMat = new THREE.MeshStandardMaterial({ color: 0xc8bfb0, roughness: 0.85, side: THREE.DoubleSide });
+            curtainMaterials.push(curtainMat);
+
+            // 1. 床（明るめの木目フローリング風プロシージャルテクスチャ）
+            const floorCanvas = document.createElement('canvas');
+            floorCanvas.width = 512; floorCanvas.height = 512;
+            const fctx = floorCanvas.getContext('2d');
+            fctx.fillStyle = '#d4a373';
+            fctx.fillRect(0, 0, 512, 512);
+            for (let i = 0; i < 16; i++) {
+                fctx.fillStyle = i % 2 === 0 ? '#cfa06e' : '#d9ad7c';
+                fctx.fillRect(i * 32, 0, 31, 512);
+                fctx.fillStyle = 'rgba(100, 60, 20, 0.12)';
+                fctx.fillRect(i * 32 + 31, 0, 1, 512);
+            }
+            const floorTex = new THREE.CanvasTexture(floorCanvas);
+            floorTex.wrapS = THREE.RepeatWrapping;
+            floorTex.wrapT = THREE.RepeatWrapping;
+            floorTex.repeat.set(3, 4);
+
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(ROOM_W, ROOM_D),
+                new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.65 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // 2. 上壁（北・Z = -175）：全面フラットな壁
+            walls.north = new THREE.Group();
+            const northMesh = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 10, ROOM_H, 10), wallMat());
+            northMesh.position.set(0, ROOM_H / 2, -ROOM_D / 2 - 5);
+            northMesh.receiveShadow = true;
+            walls.north.add(northMesh);
+            // 幅木
+            const northBase = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 8, 2), woodFrameMat);
+            northBase.position.set(0, 4, -ROOM_D / 2 + 1);
+            walls.north.add(northBase);
+            scene.add(walls.north);
+
+            // 3. 下壁（南・Z = +175）：バルコニー掃き出し窓（幅170cm: X=-85〜+85, 高さ200cm）
+            walls.south = new THREE.Group();
+            const sMat = wallMat();
+            // 左袖壁 (X=-130 〜 -85: 幅45)
+            const sLeft = new THREE.Mesh(new THREE.BoxGeometry(45, ROOM_H, 10), sMat);
+            sLeft.position.set(-107.5, ROOM_H / 2, ROOM_D / 2 + 5);
+            walls.south.add(sLeft);
+            // 右袖壁 (X=+85 〜 +130: 幅45)
+            const sRight = new THREE.Mesh(new THREE.BoxGeometry(45, ROOM_H, 10), sMat);
+            sRight.position.set(107.5, ROOM_H / 2, ROOM_D / 2 + 5);
+            walls.south.add(sRight);
+            // 上部垂れ壁 (Y=200 〜 240: 高さ40)
+            const sTop = new THREE.Mesh(new THREE.BoxGeometry(170, 40, 10), sMat);
+            sTop.position.set(0, 220, ROOM_D / 2 + 5);
+            walls.south.add(sTop);
+            // 掃き出し窓枠＆ガラス
+            const sFrame = new THREE.Mesh(new THREE.BoxGeometry(174, 204, 12), woodFrameMat);
+            sFrame.position.set(0, 100, ROOM_D / 2 + 5);
+            // くり抜き表現のため上下左右枠で組む
+            const sGlass = new THREE.Mesh(new THREE.PlaneGeometry(166, 196), glassMat);
+            sGlass.position.set(0, 100, ROOM_D / 2 + 4);
+            walls.south.add(sGlass);
+            // カーテン（左右に少し開いた状態）
+            const curL = new THREE.Mesh(new THREE.BoxGeometry(32, 202, 4), curtainMat);
+            curL.position.set(-72, 101, ROOM_D / 2 - 4);
+            const curR = new THREE.Mesh(new THREE.BoxGeometry(32, 202, 4), curtainMat);
+            curR.position.set(72, 101, ROOM_D / 2 - 4);
+            walls.south.add(curL, curR);
+            // バルコニー床＆手すり（南側外側）
+            const balFloor = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 8, 85), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 }));
+            balFloor.position.set(0, -4, ROOM_D / 2 + 45);
+            balFloor.receiveShadow = true;
+            walls.south.add(balFloor);
+            const balRail = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 100, 6), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 }));
+            balRail.position.set(0, 50, ROOM_D / 2 + 85);
+            walls.south.add(balRail);
+            scene.add(walls.south);
+
+            // 4. 左壁（西・X = -130）：中央付近に出窓（Z=-70〜+50, 幅120cm, 高さ90〜180cm, 奥行40cm張り出し）
+            walls.west = new THREE.Group();
+            const wMat = wallMat();
+            // 北側壁 (Z=-175 〜 -70: 長さ105)
+            const wNorth = new THREE.Mesh(new THREE.BoxGeometry(10, ROOM_H, 105), wMat);
+            wNorth.position.set(-ROOM_W / 2 - 5, ROOM_H / 2, -122.5);
+            walls.west.add(wNorth);
+            // 南側壁 (Z=+50 〜 +175: 長さ125)
+            const wSouth = new THREE.Mesh(new THREE.BoxGeometry(10, ROOM_H, 125), wMat);
+            wSouth.position.set(-ROOM_W / 2 - 5, ROOM_H / 2, 112.5);
+            walls.west.add(wSouth);
+            // 出窓下壁 (Z=-70 〜 +50, Y=0〜90)
+            const wUnder = new THREE.Mesh(new THREE.BoxGeometry(10, 90, 120), wMat);
+            wUnder.position.set(-ROOM_W / 2 - 5, 45, -10);
+            walls.west.add(wUnder);
+            // 出窓上壁 (Z=-70 〜 +50, Y=180〜240)
+            const wOver = new THREE.Mesh(new THREE.BoxGeometry(10, 60, 120), wMat);
+            wOver.position.set(-ROOM_W / 2 - 5, 210, -10);
+            walls.west.add(wOver);
+            // 出窓カウンター（木製・濃い赤茶）
+            const bayCounter = new THREE.Mesh(new THREE.BoxGeometry(44, 5, 124), woodFrameMat);
+            bayCounter.position.set(-ROOM_W / 2 - 20, 90, -10);
+            bayCounter.receiveShadow = true;
+            walls.west.add(bayCounter);
+            // 出窓天板
+            const bayTop = new THREE.Mesh(new THREE.BoxGeometry(44, 5, 124), woodFrameMat);
+            bayTop.position.set(-ROOM_W / 2 - 20, 180, -10);
+            walls.west.add(bayTop);
+            // 出窓ガラス（外側）
+            const bayGlass = new THREE.Mesh(new THREE.PlaneGeometry(120, 90), glassMat);
+            bayGlass.rotation.y = Math.PI / 2;
+            bayGlass.position.set(-ROOM_W / 2 - 40, 135, -10);
+            walls.west.add(bayGlass);
+            // 出窓サイド枠
+            const baySide1 = new THREE.Mesh(new THREE.BoxGeometry(40, 90, 4), woodFrameMat);
+            baySide1.position.set(-ROOM_W / 2 - 20, 135, -70);
+            const baySide2 = new THREE.Mesh(new THREE.BoxGeometry(40, 90, 4), woodFrameMat);
+            baySide2.position.set(-ROOM_W / 2 - 20, 135, 50);
+            walls.west.add(baySide1, baySide2);
+            // エアコン（南西角付近・バルコニー側天井近く）
+            const ac = new THREE.Mesh(new THREE.BoxGeometry(22, 28, 78), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 }));
+            ac.position.set(-ROOM_W / 2 + 12, 212, 125);
+            ac.castShadow = true;
+            walls.west.add(ac);
+            scene.add(walls.west);
+
+            // 5. 右壁（東・X = +130）：北寄りクローゼット(Z=-165〜-55)、中央出入口(Z=-35〜+45)、南寄り浴室壁(Z=+45〜+175)
+            walls.east = new THREE.Group();
+            const eMat = wallMat();
+            const eastWall = new THREE.Mesh(new THREE.BoxGeometry(10, ROOM_H, ROOM_D), eMat);
+            eastWall.position.set(ROOM_W / 2 + 5, ROOM_H / 2, 0);
+            eastWall.receiveShadow = true;
+            walls.east.add(eastWall);
+
+            // クローゼット折れ戸（Z = -165 〜 -55, 幅110cm, 高さ200cm）
+            const closetDoor = new THREE.Mesh(new THREE.BoxGeometry(4, 200, 110), woodFrameMat);
+            closetDoor.position.set(ROOM_W / 2 - 1, 100, -110);
+            walls.east.add(closetDoor);
+            // 折れ戸のスリット線＆取っ手
+            const slitMat = new THREE.MeshBasicMaterial({ color: 0x26120b });
+            [-137, -110, -83].forEach(zPos => {
+                const slit = new THREE.Mesh(new THREE.BoxGeometry(5, 198, 1.5), slitMat);
+                slit.position.set(ROOM_W / 2 - 1.5, 100, zPos);
+                walls.east.add(slit);
+            });
+
+            // 出入口の開き戸（Z = -35 〜 +45, 幅80cm, 高さ200cm）
+            const entranceDoor = new THREE.Mesh(new THREE.BoxGeometry(4, 200, 80), new THREE.MeshStandardMaterial({ color: 0x5c2e1f, roughness: 0.5 }));
+            entranceDoor.position.set(ROOM_W / 2 - 1, 100, 5);
+            walls.east.add(entranceDoor);
+            // ドアノブ（北側寄り）
+            const knob = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 12), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.8, roughness: 0.2 }));
+            knob.position.set(ROOM_W / 2 - 4, 95, -25);
+            walls.east.add(knob);
+
+            scene.add(walls.east);
+        }
+
+        // ==========================================
+        // 家具の3Dモデル構築
+        // ==========================================
+        function buildFurniture() {
+            // 1. ベッド (幅100 × 奥行190 × 高さ30)
+            const bedGroup = new THREE.Group();
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(100, 16, 190), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }));
+            frame.position.y = 10; frame.castShadow = true; frame.receiveShadow = true;
+            const mattress = new THREE.Mesh(new THREE.BoxGeometry(96, 16, 186), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.9 }));
+            mattress.position.y = 24; mattress.castShadow = true;
+            const duvet = new THREE.Mesh(new THREE.BoxGeometry(98, 10, 135), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 }));
+            duvet.position.set(0, 29, 22); duvet.castShadow = true;
+            const pillow = new THREE.Mesh(new THREE.BoxGeometry(56, 10, 34), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+            pillow.position.set(0, 35, -68); pillow.castShadow = true;
+            bedGroup.add(frame, mattress, duvet, pillow);
+            scene.add(bedGroup);
+            furniture.bed = bedGroup;
+
+            // 2. デスク (幅140 × 奥行70 × 高さ70、黒天板・黒脚、モニター2枚＋1枚可動アーム)
+            const deskGroup = new THREE.Group();
+            const blackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+            const topBoard = new THREE.Mesh(new THREE.BoxGeometry(140, 4, 70), blackMat);
+            topBoard.position.y = 68; topBoard.castShadow = true; topBoard.receiveShadow = true;
+            deskGroup.add(topBoard);
+            // 脚
+            [[-66, -31], [66, -31], [-66, 31], [66, 31]].forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(4, 66, 4), blackMat);
+                leg.position.set(lx, 33, lz); leg.castShadow = true;
+                deskGroup.add(leg);
+            });
+            // メインモニター（固定）
+            monitorScreenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1e3a8a, emissiveIntensity: 0.3, roughness: 0.2 });
+            const mon1 = new THREE.Mesh(new THREE.BoxGeometry(58, 34, 3), blackMat);
+            mon1.position.set(-22, 95, -20); mon1.castShadow = true;
+            const scr1 = new THREE.Mesh(new THREE.PlaneGeometry(54, 30), monitorScreenMat);
+            scr1.position.set(-22, 95, -18.4);
+            deskGroup.add(mon1, scr1);
+
+            // 可動アーム付きモニター（映画鑑賞モードで回転）
+            movableMonitorPivot = new THREE.Group();
+            movableMonitorPivot.position.set(35, 95, -18);
+            const mon2 = new THREE.Mesh(new THREE.BoxGeometry(54, 32, 3), blackMat);
+            mon2.castShadow = true;
+            const scr2 = new THREE.Mesh(new THREE.PlaneGeometry(50, 28), monitorScreenMat);
+            scr2.position.z = 1.6;
+            movableMonitorPivot.add(mon2, scr2);
+            deskGroup.add(movableMonitorPivot);
+
+            scene.add(deskGroup);
+            furniture.desk = deskGroup;
+
+            // 3. オフィスチェア（黒）
+            const chairGroup = new THREE.Group();
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(48, 8, 48), blackMat);
+            seat.position.y = 44; seat.castShadow = true;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(46, 54, 6), blackMat);
+            back.position.set(0, 74, -21); back.castShadow = true;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 36), blackMat);
+            pole.position.y = 22;
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(24, 24, 4, 6), blackMat);
+            base.position.y = 4;
+            chairGroup.add(seat, back, pole, base);
+            scene.add(chairGroup);
+            furniture.chair = chairGroup;
+
+            // 4. ハンガーラック（黒スチール 65×35×155）
+            const hangerGroup = new THREE.Group();
+            const pipeMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.6, roughness: 0.4 });
+            const pL = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 155), pipeMat); pL.position.set(-30, 77.5, 0);
+            const pR = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 155), pipeMat); pR.position.set(30, 77.5, 0);
+            const pTop = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 62), pipeMat); pTop.rotation.z = Math.PI / 2; pTop.position.set(0, 154, 0);
+            const shelf = new THREE.Mesh(new THREE.BoxGeometry(62, 3, 34), pipeMat); shelf.position.set(0, 12, 0);
+            // 掛かっている服の表現
+            const clothColors = [0x334155, 0x475569, 0x94a3b8, 0x1e293b];
+            clothColors.forEach((col, i) => {
+                const cloth = new THREE.Mesh(new THREE.BoxGeometry(9, 75, 28), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 }));
+                cloth.position.set(-18 + i * 12, 112, 0); cloth.castShadow = true;
+                hangerGroup.add(cloth);
+            });
+            hangerGroup.add(pL, pR, pTop, shelf);
+            scene.add(hangerGroup);
+            furniture.hanger = hangerGroup;
+
+            // 5. S字オープンラック (80×30×77)
+            const sRackGroup = new THREE.Group();
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x85583f, roughness: 0.7 });
+            [2, 38, 75].forEach(y => {
+                const board = new THREE.Mesh(new THREE.BoxGeometry(80, 3, 30), woodMat);
+                board.position.y = y; board.castShadow = true;
+                sRackGroup.add(board);
+            });
+            const v1 = new THREE.Mesh(new THREE.BoxGeometry(3, 36, 30), woodMat); v1.position.set(-38.5, 20, 0);
+            const v2 = new THREE.Mesh(new THREE.BoxGeometry(3, 36, 30), woodMat); v2.position.set(38.5, 56.5, 0);
+            sRackGroup.add(v1, v2);
+            scene.add(sRackGroup);
+            furniture.sRack = sRackGroup;
+
+            // 6. カラーボックス (35×30×90)
+            const cbGroup = new THREE.Group();
+            const cbMesh = new THREE.Mesh(new THREE.BoxGeometry(35, 90, 30), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 }));
+            cbMesh.position.y = 45; cbMesh.castShadow = true;
+            cbGroup.add(cbMesh);
+            scene.add(cbGroup);
+            furniture.colorBox = cbGroup;
+
+            // 7. ラグ (130×190, グレージュ)
+            const rugGroup = new THREE.Group();
+            const rugMesh = new THREE.Mesh(new THREE.BoxGeometry(120, 1.5, 170), new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 1.0 }));
+            rugMesh.position.y = 0.8; rugMesh.receiveShadow = true;
+            rugGroup.add(rugMesh);
+            scene.add(rugGroup);
+            furniture.rug = rugGroup;
+        }
+
+        // ==========================================
+        // ガイド表示（クローゼット開閉・出入口動線）
+        // ==========================================
+        function buildGuides() {
+            guideGroup = new THREE.Group();
+
+            // クローゼット開閉スペース (X=+80〜+130, Z=-165〜-55)
+            const closetZone = new THREE.Mesh(
+                new THREE.PlaneGeometry(50, 110),
+                new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+            );
+            closetZone.rotation.x = -Math.PI / 2;
+            closetZone.position.set(105, 1.5, -110);
+            guideGroup.add(closetZone);
+
+            // 出入口の動線スペース (X=+70〜+130, Z=-35〜+45)
+            const doorZone = new THREE.Mesh(
+                new THREE.PlaneGeometry(60, 80),
+                new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+            );
+            doorZone.rotation.x = -Math.PI / 2;
+            doorZone.position.set(100, 1.5, 5);
+            guideGroup.add(doorZone);
+
+            scene.add(guideGroup);
+        }
+
+        // ==========================================
+        // レイアウト切替・UI操作関数
+        // ==========================================
+        function applyLayoutImmediate(key) {
+            const data = LAYOUTS[key];
+            for (const [name, t] of Object.entries(data.items)) {
+                if (furniture[name]) {
+                    furniture[name].position.set(t.x, 0, t.z);
+                    furniture[name].rotation.y = t.rotY;
+                    targetTransforms[name] = { ...t };
+                }
+            }
+        }
+
+        function setLayout(key) {
+            currentLayout = key;
+            const data = LAYOUTS[key];
+            for (const [name, t] of Object.entries(data.items)) {
+                targetTransforms[name] = { ...t };
+            }
+
+            // ボタンのアクティブ表示更新
+            document.querySelectorAll('.layout-btn').forEach(btn => {
+                btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600', 'shadow-sm');
+                btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+            });
+            const activeBtn = document.getElementById('btn-layout-' + key);
+            activeBtn.classList.remove('bg-white', 'text-slate-700', 'border-slate-200');
+            activeBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600', 'shadow-sm');
+
+            // 解説カード更新
+            document.getElementById('info-badge').textContent = data.badge;
+            document.getElementById('info-title').textContent = data.title;
+            document.getElementById('info-desc').textContent = data.desc;
+        }
+
+        function setCameraPreset(preset) {
+            if (preset === 'overview') {
+                camera.position.set(280, 320, 380);
+                controls.target.set(0, 40, 0);
+            } else if (preset === 'top') {
+                camera.position.set(0, 560, 1);
+                controls.target.set(0, 0, 0);
+            } else if (preset === 'entrance') {
+                camera.position.set(115, 145, 5);
+                controls.target.set(-80, 60, 0);
+            } else if (preset === 'balcony') {
+                camera.position.set(0, 140, 160);
+                controls.target.set(0, 60, -100);
+            }
+            controls.update();
+        }
+
+        function setLighting(mode) {
+            document.querySelectorAll('.light-btn').forEach(btn => {
+                btn.classList.remove('bg-amber-500', 'text-white', 'border-amber-500');
+                btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+            });
+            const activeBtn = document.getElementById('btn-light-' + mode);
+            activeBtn.classList.remove('bg-white', 'text-slate-700', 'border-slate-200');
+            activeBtn.classList.add('bg-amber-500', 'text-white', 'border-amber-500');
+
+            if (mode === 'day') {
+                scene.background = new THREE.Color(0x1e293b);
+                ambientLight.intensity = 0.55;
+                sunLight.intensity = 0.85;
+                ceilingLight.intensity = 0.3;
+                deskLampLight.intensity = 0;
+            } else if (mode === 'night') {
+                scene.background = new THREE.Color(0x0f172a);
+                ambientLight.intensity = 0.35;
+                sunLight.intensity = 0.05;
+                ceilingLight.intensity = 1.1;
+                deskLampLight.intensity = 0.2;
+            } else if (mode === 'cafe') {
+                scene.background = new THREE.Color(0x090d16);
+                ambientLight.intensity = 0.15;
+                sunLight.intensity = 0;
+                ceilingLight.intensity = 0.1;
+                deskLampLight.intensity = 1.2;
+            }
+        }
+
+        function setCurtainColor(hex) {
+            curtainMaterials.forEach(m => m.color.setHex(hex));
+        }
+
+        function toggleMovieMode(enabled) {
+            isMovieMode = enabled;
+            if (enabled) {
+                monitorScreenMat.emissive.setHex(0x38bdf8);
+                monitorScreenMat.emissiveIntensity = 0.9;
+            } else {
+                monitorScreenMat.emissive.setHex(0x1e3a8a);
+                monitorScreenMat.emissiveIntensity = 0.3;
+            }
+        }
+
+        function toggleGuides(visible) {
+            if (guideGroup) guideGroup.visible = visible;
+        }
+
+        function togglePanel() {
+            const body = document.getElementById('panel-body');
+            const icon = document.getElementById('toggle-icon');
+            if (body.classList.contains('hidden')) {
+                body.classList.remove('hidden');
+                icon.textContent = '閉じる';
+            } else {
+                body.classList.add('hidden');
+                icon.textContent = '開く';
+            }
+        }
+
+        // ==========================================
+        // 壁の自動透過（カメラ位置に応じて手前の壁を隠す）
+        // ==========================================
+        function updateWallVisibility() {
+            const cx = camera.position.x;
+            const cz = camera.position.z;
+            const cy = camera.position.y;
+
+            // 真上視点のときは4壁すべて表示（薄め）
+            if (cy > 450 && Math.abs(cx) < 80 && Math.abs(cz) < 80) {
+                Object.values(walls).forEach(w => { if (w) w.visible = true; });
+                return;
+            }
+            if (walls.south) walls.south.visible = cz < 165;
+            if (walls.north) walls.north.visible = cz > -165;
+            if (walls.east)  walls.east.visible  = cx < 120;
+            if (walls.west)  walls.west.visible  = cx > -120;
+        }
+
+        // ==========================================
+        // アニメーションループ
+        // ==========================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 家具の滑らかな補間移動
+            for (const [name, target] of Object.entries(targetTransforms)) {
+                const obj = furniture[name];
+                if (!obj) continue;
+                obj.position.x += (target.x - obj.position.x) * 0.1;
+                obj.position.z += (target.z - obj.position.z) * 0.1;
+
+                // 角度の最短補間
+                let diff = target.rotY - obj.rotation.y;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                obj.rotation.y += diff * 0.1;
+            }
+
+            // 映画鑑賞モードの可動モニター回転
+            if (movableMonitorPivot) {
+                const targetRot = isMovieMode ? LAYOUTS[currentLayout].movieRotY : 0;
+                movableMonitorPivot.rotation.y += (targetRot - movableMonitorPivot.rotation.y) * 0.1;
+            }
+
+            updateWallVisibility();
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ウィンドウ読み込み完了後に初期化
+        window.onload = init;
+    </script>
+</body>
+</html>
